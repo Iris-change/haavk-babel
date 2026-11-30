@@ -1,0 +1,244 @@
+// ============================================================================
+// Kiseki Terminal — HAAVK // BABEL Living Obsidian Prism Shader (Ghostty)
+//
+// Silky 22s cyber-cyan/magenta refraction drift + Tower of Babel 3D tilted
+// HUD orbital ring, conduits, beacons, red Luna Detection Arrow meteor streak,
+// and #2BE4FF cursor-only optical halo (0 text ghosting).
+//
+// Constraints enforced by `kiseki theme validate`:
+//   * every smoothstep(a, b, x) has a < b (no reversed edges)
+//   * every texture division is guarded by max(alpha, 0.001)
+//   * loop bounds are compile-time constants
+//   * texture samples stay within the per-profile budget
+// ============================================================================
+
+vec3 kiseki_unpremul(vec4 texel) {
+    return texel.rgb / max(texel.a, 0.001);
+}
+
+// Detect ONLY the solid #2BE4FF cursor block (never match normal glyphs).
+float kiseki_cursor_signal(vec4 texel) {
+    vec3 rgb = kiseki_unpremul(texel);
+    return smoothstep(0.88, 0.98, rgb.b)
+        * smoothstep(0.80, 0.92, rgb.g)
+        * (1.0 - smoothstep(0.22, 0.32, rgb.r))
+        * smoothstep(0.85, 0.99, texel.a);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 res = max(iResolution.xy, vec2(1.0));
+    vec2 uv = fragCoord / res;
+
+    vec4 term = texture(iChannel0, uv);
+    vec3 col = kiseki_unpremul(term);
+
+    float bgMask = kiseki_bg_mask(term, uv);
+    float narrow = kiseki_narrow_factor(res);
+    float scale = max(1.0, round(min(res.x, res.y) / 720.0));
+    float aspect = res.x / res.y;
+
+    vec3 detail = max(col - KISEKI_BASE_BG, vec3(0.0));
+    float detailLuma = clamp(max(detail.r, max(detail.g, detail.b)) * 3.8, 0.0, 1.0);
+    float artZone = smoothstep(0.52, 0.68, uv.x) * narrow;
+
+    // --- 1. Tower of Babel 3D tilted graduated HUD orbital ring -------------
+    vec2 focusPos = vec2(0.785 * aspect, 0.44);
+    vec2 p = vec2(uv.x * aspect, uv.y) - focusPos;
+    // -14 deg tilt
+    vec2 rot1 = vec2(p.x * 0.9703 + p.y * 0.2419, -p.x * 0.2419 + p.y * 0.9703);
+    vec2 e1 = vec2(rot1.x / 0.23, rot1.y / 0.055);
+    float rDist1 = abs(length(e1) - 1.0);
+    float ang1 = atan(e1.y, e1.x);
+    float ticks1 = 0.28 + 0.72 * smoothstep(0.20, 0.55, abs(sin(ang1 * 18.0)));
+    float sectorGap1 = 0.22 + 0.78 * smoothstep(0.06, 0.16, abs(sin(ang1 * 2.0)));
+    float ringCore1 = exp(-rDist1 * 26.0) * ticks1 * sectorGap1;
+    float ringHalo1 = exp(-rDist1 * 5.0) * sectorGap1;
+    float frontCue1 = mix(0.32, 1.0, smoothstep(-0.015, 0.020, rot1.y));
+
+    // Tower spire tip aviation beacons (GLSL uv.y: 0=bottom -> 1=top)
+    vec3 beaconCol = vec3(KISEKI_PARAM_BEACON_R, KISEKI_PARAM_BEACON_G, KISEKI_PARAM_BEACON_B);
+    float dSpireA = length(vec2(uv.x * aspect, uv.y) - vec2(0.756 * aspect, 0.865));
+    float dSpireB = length(vec2(uv.x * aspect, uv.y) - vec2(0.798 * aspect, 0.825));
+    float tipCoreA = exp(-dSpireA * 220.0);
+    float tipHaloA = exp(-dSpireA * 38.0);
+    float tipCoreB = exp(-dSpireB * 220.0);
+    float tipHaloB = exp(-dSpireB * 38.0);
+
+#if KISEKI_QUALITY_LEVEL == 1
+    col += (KISEKI_ACCENT_PRIMARY * ringCore1 * 0.14 + KISEKI_ACCENT_PRIMARY * ringHalo1 * 0.05)
+        * frontCue1 * artZone * bgMask;
+    col += (beaconCol * (tipCoreA * 0.30 + tipHaloA * 0.08)
+        + KISEKI_ACCENT_PRIMARY * (tipCoreB * 0.26 + tipHaloB * 0.07)) * artZone * bgMask;
+#endif
+
+    // --- 2. 22s drift, Babel orbital comet-arc & breath (balanced+) ---------
+#if KISEKI_QUALITY_LEVEL >= 2
+    float phase = iTime * (6.2831853 / KISEKI_PARAM_DRIFT_PERIOD_SEC);
+    float ribbon = 0.5 + 0.5 * sin(uv.x * 3.8 + uv.y * 2.6 + 0.55 * sin(uv.y * 4.2 + phase * 0.5) - phase);
+    ribbon = pow(ribbon, 2.2);
+    vec3 driftTint = mix(KISEKI_ACCENT_PRIMARY, KISEKI_ACCENT_SECONDARY, ribbon * 0.42);
+    col += driftTint * detailLuma * ribbon * 0.05 * bgMask;
+    col += driftTint * ribbon * 0.006 * bgMask;
+
+    float breath = 0.5 + 0.5 * sin(iTime * (6.2831853 / KISEKI_PARAM_TOWER_BREATH_SEC));
+    float towerMask = smoothstep(0.14, 0.52, detailLuma) * smoothstep(0.58, 0.68, uv.x) * narrow;
+    float spireCore = smoothstep(0.28, 0.68, detailLuma)
+        * smoothstep(0.66, 0.74, uv.x) * (1.0 - smoothstep(0.84, 0.94, uv.x)) * narrow;
+    col += mix(KISEKI_ACCENT_PRIMARY, KISEKI_ACCENT_SECONDARY, breath * 0.35) * towerMask * (0.05 * breath) * bgMask;
+
+    // Ascending energy conduits flowing upward along the Tower of Babel body (GLSL uv.y: 0=bottom -> 1=top)
+    float flowY = -0.18 + fract(iTime / KISEKI_PARAM_FLOW_PERIOD_SEC) * 1.36;
+    float below1 = flowY - uv.y;
+    float flowCore1 = exp(-abs(below1) * 24.0);
+    float flowTail1 = (1.0 - smoothstep(0.0, 0.24, below1)) * step(0.0, below1) * 0.55;
+    float wave1 = flowCore1 * 0.95 + flowTail1 * 0.55;
+
+    float flowY2 = -0.18 + fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.58) + 0.5) * 1.36;
+    float below2 = flowY2 - uv.y;
+    float wave2 = exp(-abs(below2) * 18.0) * 0.65
+        + (1.0 - smoothstep(0.0, 0.20, below2)) * step(0.0, below2) * 0.28;
+
+    col += (KISEKI_ACCENT_PRIMARY * wave1 * 0.25 + KISEKI_ACCENT_SECONDARY * wave2 * 0.14) * towerMask * bgMask;
+    col += KISEKI_ACCENT_PRIMARY * (wave1 * 0.21 + wave2 * 0.11) * spireCore * bgMask;
+
+    float bAng = iTime * (6.2831853 / KISEKI_PARAM_BEACON_PERIOD_SEC);
+    float bPulseA = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(bAng), 2.0);
+    float bPulseB = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(bAng + 2.2), 2.0);
+    col += (beaconCol * (tipCoreA * 0.40 + tipHaloA * 0.10) * bPulseA
+        + KISEKI_ACCENT_PRIMARY * (tipCoreB * 0.34 + tipHaloB * 0.09) * bPulseB) * artZone * bgMask;
+
+    float ringPhase = iTime * (6.2831853 / KISEKI_PARAM_RING_PERIOD_SEC);
+    float comet1 = pow(0.5 + 0.5 * cos(ang1 - ringPhase), 5.0);
+    float comet2 = pow(0.5 + 0.5 * cos(ang1 - ringPhase + 3.1415926), 14.0);
+    float ringEnergy1 = 0.24 + 0.95 * comet1 + 0.35 * comet2;
+    col += (KISEKI_ACCENT_PRIMARY * ringCore1 * 0.16 * ringEnergy1
+        + KISEKI_ACCENT_PRIMARY * ringHalo1 * 0.055 * ringEnergy1
+        + KISEKI_ACCENT_SECONDARY * ringCore1 * comet2 * 0.24)
+        * frontCue1 * artZone * bgMask;
+
+    // --- 2b. Luna Detection Arrow streaking across upper sky (refined meteor) ---
+    vec3 arrowCol = vec3(KISEKI_PARAM_ARROW_R, KISEKI_PARAM_ARROW_G, KISEKI_PARAM_ARROW_B);
+    vec3 arrowHot = mix(arrowCol, vec3(1.0, 0.86, 0.78), 0.75);
+    float skyY = 1.0 - uv.y;
+    float aCycle = fract(iTime / KISEKI_PARAM_ARROW_PERIOD_SEC);
+    float uFlight = clamp(aCycle / 0.172, 0.0, 1.0);
+    float headX = 0.08 + uFlight * 0.96;
+    float headY = 0.088 + 0.42 * (headX - 0.56) * (headX - 0.56);
+    float arcY = 0.088 + 0.42 * (uv.x - 0.56) * (uv.x - 0.56);
+    float dY = skyY - arcY;
+    float aSlope = 0.84 * (uv.x - 0.56) / max(aspect, 0.5);
+    float dPerp = abs(dY) / sqrt(1.0 + aSlope * aSlope);
+
+    vec2 aDir = normalize(vec2(aspect, 0.84 * (headX - 0.56)));
+    vec2 aNrm = vec2(-aDir.y, aDir.x);
+    vec2 qArrow = vec2((uv.x - headX) * aspect, skyY - headY);
+    float along = dot(qArrow, aDir);
+    float across = abs(dot(qArrow, aNrm));
+    float flightVis = smoothstep(0.0, 0.018, aCycle) * (1.0 - smoothstep(0.150, 0.180, aCycle));
+    float arrowDist = length(qArrow);
+    float arrowTip = exp(-arrowDist * 210.0) * flightVis;
+    float arrowHalo = exp(-arrowDist * 30.0) * flightVis;
+    float inShaft = step(-0.048, along) * step(along, 0.003);
+    float shaftFade = 1.0 - clamp(-along / 0.048, 0.0, 1.0) * 0.65;
+    float arrowShaft = exp(-across * 520.0) * shaftFade * inShaft * flightVis;
+    float arrowFins = exp(-abs(across - max(-along, 0.0) * 0.36) * 440.0)
+        * step(-0.018, along) * step(along, 0.0) * flightVis;
+
+    float tVisit = ((uv.x - 0.08) / 0.96) * 0.172;
+    float age = aCycle - tVisit;
+    float arcBounds = smoothstep(0.06, 0.10, uv.x) * (1.0 - smoothstep(0.96, 1.02, uv.x));
+    float passed = step(0.0, age) * arcBounds;
+    float agePos = max(age, 0.0);
+    float trailCore = exp(-dPerp * 390.0) * exp(-agePos * 11.5) * passed;
+    float trailRibbon = exp(-dPerp * 72.0) * exp(-agePos * 4.2) * passed;
+
+    float belowArc = step(0.0, dY);
+    float dYPos = max(dY, 0.0);
+    float waveY1 = agePos * 2.45;
+    float scanLine1 = exp(-abs(dY - waveY1) * 64.0) * belowArc * exp(-dYPos * 2.5) * exp(-agePos * 3.8) * passed;
+    float scanVeil1 = (1.0 - smoothstep(0.0, 0.10, waveY1 - dY)) * step(0.0, waveY1 - dY)
+        * belowArc * exp(-dYPos * 3.4) * exp(-agePos * 4.2) * passed;
+
+    float ringAge = aCycle - 0.108;
+    float ringAgePos = max(ringAge, 0.0);
+    float rApex = length(vec2((uv.x - 0.68) * aspect, skyY - 0.094));
+    float apexPing = exp(-abs(rApex - ringAgePos * 1.35) * 100.0) * exp(-ringAgePos * 5.2) * step(0.0, ringAge);
+
+    float skyZone = mix(0.40, 1.0, smoothstep(0.42, 0.68, uv.x)) * narrow;
+    col += (arrowHot * (arrowTip * 0.48 + arrowShaft * 0.32 + trailCore * 0.18)
+        + arrowCol * (arrowFins * 0.34 + arrowHalo * 0.11 + trailCore * 0.20 + trailRibbon * 0.085
+            + scanLine1 * 0.12 + scanVeil1 * 0.032 + apexPing * 0.12))
+        * skyZone * bgMask;
+    col += arrowCol * (scanLine1 * 0.12 + apexPing * 0.10) * detailLuma * artZone * bgMask;
+
+    // --- 3. Enhanced cursor optical halo (strictly #38B6FF cursor only) ----
+    vec2 r = (KISEKI_PARAM_CURSOR_RADIUS_PX * scale) / res;
+    float s0 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-r.x, -r.y), 0.0, 1.0)));
+    float s1 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( r.x, -r.y), 0.0, 1.0)));
+    float s2 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-r.x,  r.y), 0.0, 1.0)));
+    float s3 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( r.x,  r.y), 0.0, 1.0)));
+    float innerFocus = clamp((s0 + s1 + s2 + s3) * 0.45, 0.0, 1.0);
+#else
+    float innerFocus = 0.0;
+#endif
+
+#if KISEKI_QUALITY_LEVEL >= 3
+    // Ultra: counter-orbiting outer telemetry ring (+10 deg) with amber node glint
+    vec2 rot2 = vec2(p.x * 0.9848 - p.y * 0.1736, p.x * 0.1736 + p.y * 0.9848);
+    vec2 e2 = vec2(rot2.x / 0.29, rot2.y / 0.072);
+    float rDist2 = abs(length(e2) - 1.0);
+    float ringCore2 = exp(-rDist2 * 30.0);
+    float ringHalo2 = exp(-rDist2 * 6.0);
+    float frontCue2 = mix(0.28, 1.0, smoothstep(-0.015, 0.020, rot2.y));
+    float ang2 = atan(e2.y, e2.x);
+    float arcOuter = pow(0.5 + 0.5 * cos(ang2 + ringPhase * 0.68), 8.0);
+
+    float flowY3 = -0.18 + fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.50) + 0.25) * 1.36;
+    float below3 = flowY3 - uv.y;
+    float amberConduit = exp(-abs(below3) * 28.0) * 0.70
+        + (1.0 - smoothstep(0.0, 0.16, below3)) * step(0.0, below3) * 0.28;
+    col += beaconCol * amberConduit * spireCore * 0.28 * bgMask;
+
+    col += (KISEKI_ACCENT_PRIMARY * ringCore2 * (0.10 + 0.25 * arcOuter)
+        + KISEKI_ACCENT_PRIMARY * ringHalo2 * 0.05
+        + beaconCol * ringCore2 * arcOuter * 0.25)
+        * frontCue2 * artZone * bgMask;
+
+    float icePhase = 0.5 + 0.5 * sin(uv.x * 2.9 - uv.y * 2.2 + phase * 0.7 + 1.8);
+    float iceLobe = pow(icePhase, 2.6);
+    col += KISEKI_ACCENT_SECONDARY * detailLuma * iceLobe * 0.04 * bgMask;
+    col += KISEKI_ACCENT_SECONDARY * iceLobe * 0.008 * bgMask;
+
+    float age2 = age - 0.085;
+    float age2Pos = max(age2, 0.0);
+    float waveY2 = age2Pos * 2.15;
+    float scanLine2 = exp(-abs(dY - waveY2) * 76.0) * belowArc * exp(-dYPos * 2.6)
+        * exp(-age2Pos * 4.4) * step(0.0, age2) * arcBounds;
+    col += arrowCol * scanLine2 * 0.07 * skyZone * bgMask;
+    col += arrowCol * scanLine2 * 0.06 * detailLuma * artZone * bgMask;
+
+    vec2 rOuter = r * 1.75;
+    float o0 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( rOuter.x, 0.0), 0.0, 1.0)));
+    float o1 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-rOuter.x, 0.0), 0.0, 1.0)));
+    float o2 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(0.0,  rOuter.y), 0.0, 1.0)));
+    float o3 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(0.0, -rOuter.y), 0.0, 1.0)));
+    float outerFocus = clamp((o0 + o1 + o2 + o3) * 0.35, 0.0, 1.0);
+#else
+    float outerFocus = 0.0;
+#endif
+
+#if KISEKI_QUALITY_LEVEL >= 2
+    float focus = clamp(max(innerFocus, outerFocus * 0.72), 0.0, 1.0);
+    vec3 glowTint = mix(KISEKI_ACCENT_SECONDARY, KISEKI_ACCENT_PRIMARY, 0.65 + 0.35 * innerFocus);
+    col += glowTint * detailLuma * focus * KISEKI_PARAM_CURSOR_BOOST * bgMask;
+    col += KISEKI_ACCENT_PRIMARY * focus * 0.045 * bgMask;
+#endif
+
+#if KISEKI_QUALITY_LEVEL >= 3
+    float coreSpot = smoothstep(0.40, 0.92, innerFocus);
+    col += beaconCol * detailLuma * coreSpot * 0.28 * bgMask;
+#endif
+
+    vec3 outRgb = clamp(col, 0.0, 1.0);
+    fragColor = vec4(outRgb * term.a, term.a);
+}

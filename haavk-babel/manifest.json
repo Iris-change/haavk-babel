@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "haavk-babel",
+  "name": "HAAVK // BABEL",
+  "subtitle": "哈夫克巴别塔 · 赛博青紫全息暗色终端（含露娜探测箭流光）",
+  "version": "0.1.0",
+  "appearance": "dark",
+  "pairedTheme": "haavk-relink-light",
+  "tags": ["cyberpunk", "sci-fi", "tactical", "dark", "live-shader"],
+  "authors": [
+    {
+      "name": "Iris-change"
+    }
+  ],
+  "license": "MIT",
+  "creditsFile": "CREDITS.md",
+  "layers": ["palette", "syntax", "ui", "atmosphere", "typography", "overrides"],
+  "minEngineVersion": "2.0.0",
+  "provenance": {
+    "wallpaperOrigin": "original",
+    "shaderOrigin": "original"
+  }
+}

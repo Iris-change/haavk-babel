@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HAAVK // BABEL &amp; RELINK — Dual Theme Console</title>
+<style>
+  :root {
+    --page-bg: radial-gradient(circle at 75% 20%, #0A151E 0%, #03070B 72%);
+    --crust: #03080C;
+    --mantle: #050B10;
+    --base: #060E13;
+    --surface0: #0D1922;
+    --surface1: #142533;
+    --surface2: #27455C;
+    --text-primary: #EAF4FF;
+    --text-secondary: #C4D9EC;
+    --text-muted: #7A93A8;
+    --accent-primary: #2FA4EB;
+    --accent-secondary: #63DCF5;
+    --accent-tertiary: #E8B75D;
+    --ok: #6ED4C4;
+    --wall-opacity: 0.88;
+    --mx: -999px;
+    --my: -999px;
+    --spot-r: 220px;
+    --spot-opacity: 0;
+  }
+  body.light-mode {
+    --page-bg: radial-gradient(circle at 75% 20%, #E4ECF4 0%, #CFDCE9 72%);
+    --crust: #DDE6F0;
+    --mantle: #E8EFF6;
+    --base: #F2F6FA;
+    --surface0: #E4ECF4;
+    --surface1: #D3E0ED;
+    --surface2: #B3C7DB;
+    --text-primary: #0D1B2A;
+    --text-secondary: #283E56;
+    --text-muted: #4D667D;
+    --accent-primary: #0C66B3;
+    --accent-secondary: #09708A;
+    --accent-tertiary: #8C5600;
+    --ok: #0E7A5F;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--page-bg);
+    color: var(--text-primary);
+    font-family: "JetBrains Mono", "Cascadia Code", "Consolas", "Microsoft YaHei UI", monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 18px 36px;
+    gap: 14px;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  .toolbar {
+    width: min(1240px, 100%);
+    background: var(--surface0);
+    border: 1px solid var(--surface2);
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand-tag {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+  }
+  .brand-pill {
+    border: 1px solid var(--accent-primary);
+    color: var(--accent-secondary);
+    font-weight: 700;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .btn-group {
+    display: inline-flex;
+    border: 1px solid var(--surface2);
+    background: var(--mantle);
+  }
+  .btn-group button {
+    background: transparent;
+    color: var(--text-muted);
+    border: none;
+    border-right: 1px solid var(--surface2);
+    padding: 5px 10px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+  }
+  .btn-group button:last-child { border-right: none; }
+  .btn-group button.active {
+    background: var(--accent-primary);
+    color: var(--base);
+    font-weight: 700;
+  }
+  .slider-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    border: 1px solid var(--surface2);
+    padding: 4px 10px;
+    background: var(--mantle);
+  }
+  .slider-wrap input { accent-color: var(--accent-primary); width: 90px; }
+
+  .term-shell {
+    width: min(1240px, 100%);
+    height: 680px;
+    border: 1px solid var(--surface2);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+    background: var(--base);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: width 0.28s ease, background 0.25s ease;
+  }
+  .term-shell.narrow { width: min(560px, 100%); }
+  .tab-bar {
+    height: 36px;
+    background: var(--crust);
+    border-bottom: 1px solid var(--surface2);
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 0 10px 0 0;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .tabs { display: flex; align-items: stretch; }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--mantle);
+    border-right: 1px solid var(--surface1);
+  }
+  .tab.active {
+    background: var(--base);
+    color: var(--text-primary);
+    border-top: 2px solid var(--accent-primary);
+  }
+  .tab-dot { width: 6px; height: 6px; background: var(--accent-secondary); }
+  .win-ctrls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .term-viewport {
+    position: relative;
+    flex: 1;
+    background: var(--base);
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  #wallImg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: bottom right;
+    opacity: var(--wall-opacity);
+    pointer-events: none;
+  }
+  #cipherGlow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    opacity: var(--spot-opacity);
+    transition: opacity 0.20s ease;
+    -webkit-mask-image: radial-gradient(circle var(--spot-r) at var(--mx) var(--my), rgba(255,255,255,1) 0%, rgba(255,255,255,0.55) 38%, rgba(255,255,255,0.12) 70%, rgba(255,255,255,0) 100%);
+    mask-image: radial-gradient(circle var(--spot-r) at var(--mx) var(--my), rgba(255,255,255,1) 0%, rgba(255,255,255,0.55) 38%, rgba(255,255,255,0.12) 70%, rgba(255,255,255,0) 100%);
+  }
+  body.light-mode #cipherGlow { mix-blend-mode: multiply; }
+  #mouseHalo {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    opacity: var(--spot-opacity);
+    transition: opacity 0.20s ease;
+    background: radial-gradient(circle var(--spot-r) at var(--mx) var(--my),
+      rgba(99, 220, 245, 0.11) 0%, rgba(47, 164, 235, 0.05) 45%, transparent 100%);
+  }
+  body.light-mode #mouseHalo {
+    mix-blend-mode: multiply;
+    background: radial-gradient(circle var(--spot-r) at var(--mx) var(--my),
+      rgba(12, 102, 179, 0.07) 0%, rgba(9, 112, 138, 0.03) 45%, transparent 100%);
+  }
+  .term-shell.tier-0 #cipherGlow,
+  .term-shell.tier-0 #mouseHalo,
+  .term-shell.tier-0 #ambientPrism,
+  .term-shell.tier-1 #ambientPrism {
+    display: none;
+  }
+  #ambientPrism {
+    position: absolute;
+    inset: -25%;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background:
+      radial-gradient(ellipse 46% 32% at 34% 62%, rgba(47, 164, 235, 0.07) 0%, transparent 72%),
+      radial-gradient(ellipse 42% 30% at 74% 38%, rgba(99, 220, 245, 0.06) 0%, transparent 70%);
+    animation: prismDrift 22s ease-in-out infinite alternate;
+  }
+  body.light-mode #ambientPrism {
+    mix-blend-mode: multiply;
+    background:
+      radial-gradient(ellipse 46% 32% at 34% 62%, rgba(12, 102, 179, 0.04) 0%, transparent 72%),
+      radial-gradient(ellipse 42% 30% at 74% 38%, rgba(9, 112, 138, 0.04) 0%, transparent 70%);
+  }
+  @keyframes prismDrift {
+    0%   { transform: translate(-4%, 3%) rotate(-2deg); }
+    100% { transform: translate(4%, -3%) rotate(2deg); }
+  }
+
+  .term-content {
+    position: relative;
+    z-index: 2;
+    padding: 18px 22px;
+    font-size: 13.5px;
+    line-height: 1.48;
+    max-width: 780px;
+    pointer-events: none;
+  }
+  body:not(.light-mode) .term-content {
+    text-shadow: 0 1px 3px rgba(3, 8, 12, 0.90);
+  }
+
+  .fetch-row {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  pre.braille-logo {
+    margin: 0;
+    padding: 2px 4px;
+    font-size: 13.5px;
+    line-height: 1.18;
+    flex-shrink: 0;
+    font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
+  }
+  .fetch-info { font-size: 12.5px; line-height: 1.50; }
+  .fetch-title { color: var(--text-primary); font-weight: 700; letter-spacing: 0.05em; }
+  .fetch-sub { color: var(--surface2); margin-bottom: 4px; }
+  .fk { color: var(--text-muted); display: inline-block; width: 64px; }
+  .fv { color: var(--text-secondary); }
+  .fv-strong { color: var(--text-primary); font-weight: 700; }
+
+  .prompt-block { margin: 12px 0 8px; font-size: 12.5px; line-height: 1.45; }
+  .p-dim { color: var(--surface2); }
+  .p-dia { color: var(--accent-primary); }
+  .p-path { color: var(--text-primary); font-weight: 700; }
+  .p-git { color: var(--accent-secondary); }
+  .p-sym { color: var(--accent-secondary); margin: 0 6px 0 4px; }
+  .cmd-text { color: var(--text-primary); }
+
+  pre.code-block {
+    margin: 4px 0 12px;
+    padding: 10px 14px;
+    background: rgba(6, 14, 19, 0.56);
+    border-left: 1px solid var(--surface2);
+    font-size: 12.5px;
+    line-height: 1.48;
+    overflow-x: auto;
+  }
+  body.light-mode pre.code-block {
+    background: rgba(242, 246, 250, 0.78);
+  }
+  .c-kw  { color: var(--accent-primary); }
+  .c-op  { color: var(--accent-secondary); }
+  .c-fn  { color: #9AD8FF; }
+  .c-ty  { color: var(--accent-tertiary); }
+  .c-str { color: var(--ok); }
+  .c-num { color: #8FB4FF; }
+  .c-cmt { color: var(--text-muted); }
+  .c-par { color: var(--text-secondary); }
+  body.light-mode .c-fn  { color: #125799; }
+  body.light-mode .c-num { color: #4658A8; }
+  .cursor-blk {
+    display: inline-block;
+    width: 8px;
+    height: 15px;
+    background: var(--accent-primary);
+    vertical-align: middle;
+    margin-left: 4px;
+  }
+
+  .bottom-grid {
+    width: min(1240px, 100%);
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface0);
+    border: 1px solid var(--surface2);
+    padding: 12px 14px;
+  }
+  .card h3 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--accent-secondary);
+    text-transform: uppercase;
+  }
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 6px;
+  }
+  .swatch-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--mantle);
+    border: 1px solid var(--surface1);
+    color: var(--text-secondary);
+    padding: 5px 7px;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .swatch-btn:hover { border-color: var(--accent-primary); }
+  .swatch-chip { width: 14px; height: 14px; flex-shrink: 0; border: 1px solid rgba(128,128,128,0.28); }
+  .cli-box {
+    background: var(--base);
+    border: 1px solid var(--surface2);
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .copy-row {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .copy-btn {
+    background: var(--surface1);
+    color: var(--accent-secondary);
+    border: 1px solid var(--accent-primary);
+    padding: 5px 12px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+  }
+  .copy-btn:hover { background: var(--accent-primary); color: var(--base); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="brand-tag">
+    <span class="brand-pill" id="brandPill">HAAVK // BABEL</span>
+    <span id="brandDesc">深浅双生 · 十六进制遥测底板 × 巴别塔精密 HUD 光效</span>
+  </div>
+  <div class="controls">
+    <div class="btn-group" id="themeBtns">
+      <button data-theme="dark" class="active">暗色 Babel</button>
+      <button data-theme="light">浅色 Relink</button>
+    </div>
+    <div class="btn-group" id="profileBtns">
+      <button data-tier="0">static</button>
+      <button data-tier="1">eco</button>
+      <button data-tier="2" class="active">balanced</button>
+      <button data-tier="3">ultra</button>
+    </div>
+    <div class="btn-group" id="viewBtns">
+      <button data-view="wide" class="active">宽屏 Wide</button>
+      <button data-view="narrow">窄分屏 Narrow</button>
+    </div>
+    <label class="slider-wrap">
+      <span>壁纸 <strong id="opVal">88%</strong></span>
+      <input id="opSlider" type="range" min="0" max="100" value="88" />
+    </label>
+  </div>
+</div>
+
+<div class="term-shell tier-2" id="termShell">
+  <div class="tab-bar">
+    <div class="tabs">
+      <div class="tab active"><span class="tab-dot"></span><span id="tabTitle">HAAVK // BABEL — pwsh</span></div>
+      <div class="tab" id="tabSub">ERIAS Telemetry Node</div>
+    </div>
+    <div class="win-ctrls">
+      <span id="winSector">[ TOWER OF BABEL ]</span>
+      <span>─ □ ×</span>
+    </div>
+  </div>
+
+  <div class="term-viewport" id="termViewport">
+    <img id="wallImg" src="./haavk-babel/assets/wallpaper.png" alt="HAAVK Wallpaper" />
+    <div id="ambientPrism"></div>
+    <canvas id="cipherGlow"></canvas>
+    <div id="mouseHalo"></div>
+
+    <div class="term-content">
+      <div class="fetch-row">
+        <pre class="braille-logo" id="brailleLogo"></pre>
+        <div class="fetch-info">
+          <div class="fetch-title" id="fetchTitle">HAAVK CORP <span style="color:var(--accent-primary)">//</span> <span style="color:var(--accent-secondary)">TOWER OF BABEL</span></div>
+          <div class="fetch-sub">──────────────────────────────────────</div>
+          <div><span class="fk">NODE</span><span class="fv-strong">Iris</span><span style="color:var(--accent-primary)">@</span><span class="fv">LAPTOP-06SCSRJJ</span></div>
+          <div><span class="fk">SYS</span><span class="fv">Windows 11 Home (25H2)</span></div>
+          <div><span class="fk">LINK</span><span class="fv">PowerShell 7.7.0 · Zero-Fork</span></div>
+          <div><span class="fk">TERM</span><span class="fv">Windows Terminal + Kiseki v2</span></div>
+          <div><span class="fk">CORE</span><span class="fv">AMD Ryzen 9 8945HX (32T)</span></div>
+          <div><span class="fk">MEM</span><span class="fv">17.50 GiB / 31.80 GiB (55%)</span></div>
+          <div><span class="fk">UP</span><span class="fv" id="fetchSector">ERIAS Sector Online</span></div>
+          <div class="fetch-sub" style="margin-top:4px">──────────────────────────────────────</div>
+        </div>
+      </div>
+
+      <div class="prompt-block">
+        <div><span class="p-dim">╭─</span> <span class="p-dia">◇</span> <span class="p-path" id="promptPath">~/ops/tower-of-babel</span> <span class="p-dim">·</span> <span class="p-git">main</span> <span class="p-dim">·</span> <span style="color:var(--ok)">rs 1.85</span></div>
+        <div><span class="p-dim">╰─</span><span class="p-sym">❯</span><span class="cmd-text">bat ./src/babel_uplink.rs</span></div>
+      </div>
+
+      <pre class="code-block"><span class="c-cmt">// •─── [ HAAVK CORP // COLD INDUSTRIAL PALETTE ] ───•</span>
+<span class="c-kw">pub fn</span> <span class="c-fn">lock_orbital_sector</span>(<span class="c-par">sector</span>: <span class="c-op">&amp;</span><span class="c-ty">SectorGrid</span>, <span class="c-par">threshold</span>: <span class="c-ty">f32</span>) <span class="c-op">-&gt;</span> <span class="c-ty">UplinkState</span> {
+    <span class="c-kw">let</span> beacon_sync <span class="c-op">=</span> sector.<span class="c-fn">scan_mandel_nodes</span>(<span class="c-num">0x04</span>);
+    <span class="c-kw">if</span> beacon_sync <span class="c-op">&gt;=</span> threshold {
+        <span class="c-ty">UplinkState</span>::<span class="c-fn">Authorized</span>(<span class="c-str">"TOWER_OF_BABEL // ONLINE"</span>)
+    } <span class="c-else c-kw">else</span> {
+        <span class="c-ty">UplinkState</span>::<span class="c-fn">Standby</span>(<span class="c-num">1.35</span>)
+    }
+}</pre>
+
+      <div class="prompt-block">
+        <div><span class="p-dim">╭─</span> <span class="p-dia">◇</span> <span class="p-path">~/ops/tower-of-babel</span> <span class="p-dim">·</span> <span class="p-git">main</span></div>
+        <div><span class="p-dim">╰─</span><span class="p-sym">❯</span><span class="cmd-text">fastfetch -c "d:\终端皮肤\haavk-fastfetch.jsonc"<span class="cursor-blk"></span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-grid">
+  <div class="card">
+    <h3>L1 Semantic &amp; ANSI Palette (点击复制色值)</h3>
+    <div class="palette-grid" id="paletteGrid"></div>
+  </div>
+  <div class="card">
+    <h3>双生主题切换与工具联动命令</h3>
+    <div class="cli-box" id="cliCmds">kiseki use haavk-babel --profile balanced
+kiseki use haavk-relink-light --profile balanced
+kiseki use haavk-babel --only bat</div>
+    <div class="copy-row">
+      <span id="copyHint">支持 pairedTheme 自动跟随 Windows 深/浅色模式</span>
+      <button class="copy-btn" id="copyCliBtn">复制命令</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const logoRows = [
+  "              ⢸⣧⡀               ",
+  "              ⢸⣿⣿⡆              ",
+  "           ⢀⣴⡇⢸⣿⣿⡇⢸⣦⡀           ",
+  "         ⢀⣴⣿⣿⡇⢸⣿⣿⡇⢸⣿⣿⣦⡀         ",
+  "         ⠈⠻⣿⣿⡇⢸⣿⢟⡵⢻⣿⣿⠟⠁         ",
+  "           ⠈⠻⣧⠞⣡⣾⡇⢸⠟⠁           ",
+  "              ⠸⣿⣿⠇              ",
+  "               ⠈⠁               ",
+  "      ⢸⣿⢀⣿⡇⢀⣶⡄ ⣰⣆⢻⣧⣴⡟⣿⡷⣰⣿⠃      ",
+  "      ⢸⣿⠈⣿⣇⣾⠟⣿⣜⡟⢿⣧⠹⡟ ⣿⣧⠹⣷⡄      "
+];
+const darkGrad  = ["#EAF4FF","#DCEFFF","#C4E5FF","#A0D6FF","#70C6FA","#48B2F2","#2FA4EB","#DEEEFC","#EAF4FF","#CDE4F8"];
+const lightGrad = ["#0D1B2A","#0E2642","#0E3660","#0D4882","#0C5CA2","#0C66B3","#09708A","#0D1B2A","#0D1B2A","#142E4A"];
+
+function renderBrailleLogo(isLight) {
+  const grad = isLight ? lightGrad : darkGrad;
+  const host = document.getElementById('brailleLogo');
+  const html = logoRows.map((txt, i) => `<span style="color:${grad[i]}">${txt}</span>`).join('\n');
+  const cap = isLight
+    ? `\n<span style="color:#4D667D">      RELINK · LAB-01 </span><span style="color:#8C5600">•</span>`
+    : `\n<span style="color:#5A7185">      ERIAS · BABEL-02 </span><span style="color:#F2B441">•</span>`;
+  host.innerHTML = html + cap;
+}
+
+function renderPalette(isLight) {
+  const colors = isLight ? [
+    ['base','#F2F6FA'],['surface0','#E4ECF4'],['surface2','#B3C7DB'],
+    ['text.primary','#0D1B2A'],['accent.primary','#0C66B3'],['accent.secondary','#09708A'],
+    ['accent.tertiary','#8C5600'],['ansi.green','#0E7A5F'],['ansi.red','#C4253B'],
+    ['ansi.magenta','#6645B8'],['selectionBg','#CBE4F8'],['cursor','#0C66B3']
+  ] : [
+    ['base','#060E13'],['surface0','#0D1922'],['surface2','#27455C'],
+    ['text.primary','#EAF4FF'],['accent.primary','#2FA4EB'],['accent.secondary','#63DCF5'],
+    ['accent.tertiary','#E8B75D'],['ansi.green','#6ED4C4'],['ansi.red','#F55C69'],
+    ['ansi.magenta','#8FB4FF'],['selectionBg','#163C5B'],['cursor','#38B6FF']
+  ];
+  const grid = document.getElementById('paletteGrid');
+  const hint = document.getElementById('copyHint');
+  grid.innerHTML = '';
+  colors.forEach(([name, hex]) => {
+    const btn = document.createElement('button');
+    btn.className = 'swatch-btn';
+    btn.innerHTML = `<span class="swatch-chip" style="background:${hex}"></span><span><strong>${hex}</strong><br><small style="color:var(--text-muted)">${name}</small></span>`;
+    btn.onclick = () => {
+      navigator.clipboard?.writeText(hex);
+      hint.textContent = `已复制色值 ${hex} (${name})`;
+    };
+    grid.appendChild(btn);
+  });
+}
+
+const shell = document.getElementById('termShell');
+const viewport = document.getElementById('termViewport');
+const wallImg = document.getElementById('wallImg');
+const opSlider = document.getElementById('opSlider');
+const opVal = document.getElementById('opVal');
+const tierRadii = { 0: '0px', 1: '150px', 2: '220px', 3: '290px' };
+let currentTier = 2;
+let isLight = false;
+
+document.querySelectorAll('#themeBtns button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#themeBtns button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    isLight = btn.dataset.theme === 'light';
+    document.body.classList.toggle('light-mode', isLight);
+    wallImg.src = isLight ? './haavk-relink-light/assets/wallpaper.png' : './haavk-babel/assets/wallpaper.png';
+    document.getElementById('brandPill').textContent = isLight ? 'HAAVK // RELINK' : 'HAAVK // BABEL';
+    document.getElementById('tabTitle').textContent = isLight ? 'HAAVK // RELINK — pwsh' : 'HAAVK // BABEL — pwsh';
+    document.getElementById('tabSub').textContent = isLight ? 'Relink Cleanroom Lab' : 'ERIAS Telemetry Node';
+    document.getElementById('winSector').textContent = isLight ? '[ RELINK CLEANROOM ]' : '[ TOWER OF BABEL ]';
+    document.getElementById('fetchTitle').innerHTML = isLight
+      ? 'HAAVK CORP <span style="color:var(--accent-primary)">//</span> <span style="color:var(--accent-secondary)">RELINK LAB</span>'
+      : 'HAAVK CORP <span style="color:var(--accent-primary)">//</span> <span style="color:var(--accent-secondary)">TOWER OF BABEL</span>';
+    document.getElementById('fetchSector').textContent = isLight ? 'Relink Lab Cleanroom' : 'ERIAS Sector Online';
+    renderBrailleLogo(isLight);
+    renderPalette(isLight);
+    drawCipherOverlay();
+  };
+});
+
+document.querySelectorAll('#profileBtns button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#profileBtns button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTier = Number(btn.dataset.tier);
+    shell.classList.remove('tier-0', 'tier-1', 'tier-2', 'tier-3');
+    shell.classList.add(`tier-${currentTier}`);
+    viewport.style.setProperty('--spot-r', tierRadii[currentTier]);
+    drawCipherOverlay();
+  };
+});
+document.querySelectorAll('#viewBtns button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#viewBtns button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    shell.classList.toggle('narrow', btn.dataset.view === 'narrow');
+    setTimeout(drawCipherOverlay, 300);
+  };
+});
+opSlider.oninput = () => {
+  const v = Number(opSlider.value);
+  opVal.textContent = `${v}%`;
+  wallImg.style.opacity = (v / 100).toFixed(2);
+};
+document.getElementById('copyCliBtn').onclick = () => {
+  navigator.clipboard?.writeText(document.getElementById('cliCmds').textContent);
+  document.getElementById('copyHint').textContent = '已复制命令到剪贴板';
+};
+
+const glowCanvas = document.getElementById('cipherGlow');
+function drawCipherOverlay() {
+  const w = viewport.clientWidth;
+  const h = viewport.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  glowCanvas.width = Math.floor(w * dpr);
+  glowCanvas.height = Math.floor(h * dpr);
+  const ctx = glowCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const hexChars = "0123456789ABCDEF";
+  const tokens = ["HAAVK  ", "ERIAS02", "BABEL  ", "RELINK ", "SPACE01", "AHSARAH", "MANDEL ", "SYNC99 ", "NODE02 ", "SEC_BKS"];
+  let rng = 0x7E4A91B3;
+  const nextU = () => {
+    rng ^= (rng << 13); rng >>>= 0;
+    rng ^= (rng >>> 17);
+    rng ^= (rng << 5); rng >>>= 0;
+    return rng;
+  };
+
+  ctx.font = '17px "Consolas", "JetBrains Mono", monospace';
+  const rowH = 24;
+  const rows = Math.ceil(h / rowH) + 1;
+  const cols = Math.ceil(w / 9.2) + 10;
+
+  for (let r = 0; r < rows; r++) {
+    const addr = (0x7F0400 + r * 0x10).toString(16).toUpperCase().padStart(6, '0');
+    let line = `0x${addr}  `;
+    while (line.length < cols) {
+      const roll = nextU();
+      if ((roll % 19) === 0) line += tokens[nextU() % tokens.length] + '  ';
+      else {
+        for (let b = 0; b < 4; b++) line += hexChars[nextU() & 15] + hexChars[nextU() & 15] + ' ';
+        line += ' ';
+      }
+    }
+    if (isLight) ctx.fillStyle = (r % 3 === 0) ? 'rgba(9, 112, 138, 0.38)' : 'rgba(12, 102, 179, 0.34)';
+    else ctx.fillStyle = (r % 3 === 0) ? 'rgba(99, 220, 245, 0.42)' : 'rgba(47, 164, 235, 0.36)';
+    ctx.fillText(line, -4, r * rowH + 16);
+  }
+}
+
+viewport.addEventListener('mousemove', (e) => {
+  const rect = viewport.getBoundingClientRect();
+  viewport.style.setProperty('--mx', `${(e.clientX - rect.left).toFixed(1)}px`);
+  viewport.style.setProperty('--my', `${(e.clientY - rect.top).toFixed(1)}px`);
+  viewport.style.setProperty('--spot-opacity', currentTier === 0 ? '0' : '1');
+});
+viewport.addEventListener('mouseleave', () => viewport.style.setProperty('--spot-opacity', '0'));
+window.addEventListener('resize', drawCipherOverlay);
+
+renderBrailleLogo(false);
+renderPalette(false);
+drawCipherOverlay();
+</script>
+</body>
+</html>
