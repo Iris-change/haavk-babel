@@ -3,7 +3,7 @@
   "id": "haavk-babel",
   "name": "HAAVK // BABEL",
   "subtitle": "哈夫克巴别塔 · 赛博青紫全息暗色终端（含露娜探测箭流光）",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "appearance": "dark",
   "pairedTheme": "haavk-relink-light",
   "tags": ["cyberpunk", "sci-fi", "tactical", "dark", "live-shader"],

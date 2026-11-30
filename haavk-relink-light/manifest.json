@@ -3,7 +3,7 @@
   "id": "haavk-relink-light",
   "name": "HAAVK // RELINK",
   "subtitle": "哈夫克 Relink 洁净实验室 · 临床钛白浅色终端",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "appearance": "light",
   "pairedTheme": "haavk-babel",
   "tags": ["sci-fi", "tactical", "cyber-corp", "light", "live-shader"],
