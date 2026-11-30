@@ -27,12 +27,15 @@ float kiseki_cursor_signal(vec4 texel) {
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 res = max(iResolution.xy, vec2(1.0));
-    vec2 uv = fragCoord / res;
+    vec2 sampleUV = fragCoord / res;
+    // Ghostty draws a clockwise fullscreen triangle: front-facing on Metal
+    // (top-left origin), back-facing on OpenGL (bottom-left origin).
+    vec2 uv = vec2(sampleUV.x, gl_FrontFacing ? sampleUV.y : 1.0 - sampleUV.y);
 
-    vec4 term = texture(iChannel0, uv);
+    vec4 term = texture(iChannel0, sampleUV);
     vec3 col = kiseki_unpremul(term);
 
-    float bgMask = kiseki_bg_mask(term, uv);
+    float bgMask = kiseki_bg_mask(term, sampleUV);
     float narrow = kiseki_narrow_factor(res);
     float scale = max(1.0, round(min(res.x, res.y) / 720.0));
     float aspect = res.x / res.y;
@@ -55,10 +58,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float ringHalo1 = exp(-rDist1 * 5.0) * sectorGap1;
     float frontCue1 = mix(0.32, 1.0, smoothstep(-0.015, 0.020, rot1.y));
 
-    // Tower spire tip aviation beacons (GLSL uv.y: 0=bottom -> 1=top)
+    // Tower spire tip aviation beacons
     vec3 beaconCol = vec3(KISEKI_PARAM_BEACON_R, KISEKI_PARAM_BEACON_G, KISEKI_PARAM_BEACON_B);
-    float dSpireA = length(vec2(uv.x * aspect, uv.y) - vec2(0.756 * aspect, 0.865));
-    float dSpireB = length(vec2(uv.x * aspect, uv.y) - vec2(0.798 * aspect, 0.825));
+    float dSpireA = length(vec2(uv.x * aspect, uv.y) - vec2(0.756 * aspect, 0.135));
+    float dSpireB = length(vec2(uv.x * aspect, uv.y) - vec2(0.798 * aspect, 0.175));
     float tipCoreA = exp(-dSpireA * 220.0);
     float tipHaloA = exp(-dSpireA * 38.0);
     float tipCoreB = exp(-dSpireB * 220.0);
@@ -86,15 +89,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         * smoothstep(0.66, 0.74, uv.x) * (1.0 - smoothstep(0.84, 0.94, uv.x)) * narrow;
     col += mix(KISEKI_ACCENT_PRIMARY, KISEKI_ACCENT_SECONDARY, breath * 0.35) * towerMask * (0.05 * breath) * bgMask;
 
-    // Ascending energy conduits flowing upward along the Tower of Babel body (GLSL uv.y: 0=bottom -> 1=top)
-    float flowY = -0.18 + fract(iTime / KISEKI_PARAM_FLOW_PERIOD_SEC) * 1.36;
-    float below1 = flowY - uv.y;
+    // Ascending energy conduits along the tower body
+    float flowY = 1.18 - fract(iTime / KISEKI_PARAM_FLOW_PERIOD_SEC) * 1.36;
+    float below1 = uv.y - flowY;
     float flowCore1 = exp(-abs(below1) * 24.0);
     float flowTail1 = (1.0 - smoothstep(0.0, 0.24, below1)) * step(0.0, below1) * 0.55;
     float wave1 = flowCore1 * 0.95 + flowTail1 * 0.55;
 
-    float flowY2 = -0.18 + fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.58) + 0.5) * 1.36;
-    float below2 = flowY2 - uv.y;
+    float flowY2 = 1.18 - fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.58) + 0.5) * 1.36;
+    float below2 = uv.y - flowY2;
     float wave2 = exp(-abs(below2) * 18.0) * 0.65
         + (1.0 - smoothstep(0.0, 0.20, below2)) * step(0.0, below2) * 0.28;
 
@@ -119,7 +122,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // --- 2b. Luna Detection Arrow streaking across upper sky (refined meteor) ---
     vec3 arrowCol = vec3(KISEKI_PARAM_ARROW_R, KISEKI_PARAM_ARROW_G, KISEKI_PARAM_ARROW_B);
     vec3 arrowHot = mix(arrowCol, vec3(1.0, 0.86, 0.78), 0.75);
-    float skyY = 1.0 - uv.y;
+    float skyY = uv.y;
     float aCycle = fract(iTime / KISEKI_PARAM_ARROW_PERIOD_SEC);
     float uFlight = clamp(aCycle / 0.172, 0.0, 1.0);
     float headX = 0.08 + uFlight * 0.96;
@@ -173,10 +176,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // --- 3. Enhanced cursor optical halo (strictly #38B6FF cursor only) ----
     vec2 r = (KISEKI_PARAM_CURSOR_RADIUS_PX * scale) / res;
-    float s0 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-r.x, -r.y), 0.0, 1.0)));
-    float s1 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( r.x, -r.y), 0.0, 1.0)));
-    float s2 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-r.x,  r.y), 0.0, 1.0)));
-    float s3 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( r.x,  r.y), 0.0, 1.0)));
+    float s0 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2(-r.x, -r.y), 0.0, 1.0)));
+    float s1 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2( r.x, -r.y), 0.0, 1.0)));
+    float s2 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2(-r.x,  r.y), 0.0, 1.0)));
+    float s3 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2( r.x,  r.y), 0.0, 1.0)));
     float innerFocus = clamp((s0 + s1 + s2 + s3) * 0.45, 0.0, 1.0);
 #else
     float innerFocus = 0.0;
@@ -193,8 +196,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float ang2 = atan(e2.y, e2.x);
     float arcOuter = pow(0.5 + 0.5 * cos(ang2 + ringPhase * 0.68), 8.0);
 
-    float flowY3 = -0.18 + fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.50) + 0.25) * 1.36;
-    float below3 = flowY3 - uv.y;
+    float flowY3 = 1.18 - fract(iTime / (KISEKI_PARAM_FLOW_PERIOD_SEC * 1.50) + 0.25) * 1.36;
+    float below3 = uv.y - flowY3;
     float amberConduit = exp(-abs(below3) * 28.0) * 0.70
         + (1.0 - smoothstep(0.0, 0.16, below3)) * step(0.0, below3) * 0.28;
     col += beaconCol * amberConduit * spireCore * 0.28 * bgMask;
@@ -218,10 +221,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     col += arrowCol * scanLine2 * 0.06 * detailLuma * artZone * bgMask;
 
     vec2 rOuter = r * 1.75;
-    float o0 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2( rOuter.x, 0.0), 0.0, 1.0)));
-    float o1 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(-rOuter.x, 0.0), 0.0, 1.0)));
-    float o2 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(0.0,  rOuter.y), 0.0, 1.0)));
-    float o3 = kiseki_cursor_signal(texture(iChannel0, clamp(uv + vec2(0.0, -rOuter.y), 0.0, 1.0)));
+    float o0 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2( rOuter.x, 0.0), 0.0, 1.0)));
+    float o1 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2(-rOuter.x, 0.0), 0.0, 1.0)));
+    float o2 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2(0.0,  rOuter.y), 0.0, 1.0)));
+    float o3 = kiseki_cursor_signal(texture(iChannel0, clamp(sampleUV + vec2(0.0, -rOuter.y), 0.0, 1.0)));
     float outerFocus = clamp((o0 + o1 + o2 + o3) * 0.35, 0.0, 1.0);
 #else
     float outerFocus = 0.0;
